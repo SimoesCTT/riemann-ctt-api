@@ -7,9 +7,14 @@ part of this demo; commercial use needs a licence (see README/LICENSE).
 
 Copyright (c) 2026 Americo Simoes (SimoesCTT).
 """
+import hashlib
+import hmac
+import json
 import math
+import secrets
 import time
-from collections import defaultdict, deque
+from collections import Counter, defaultdict, deque
+from datetime import datetime, timezone
 
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse
@@ -23,17 +28,115 @@ MAX_HORIZON = 50
 RATE_LIMIT = 30          # requests per window per IP
 RATE_WINDOW = 3600       # seconds
 
+LINKS = {
+    "payhip_store": "https://payhip.com/SimoesCTT",
+    "research_licence": "https://payhip.com/b/6zHrs",
+    "own_store": "https://simoesctt.github.io/store/",
+    "github_repo": "https://github.com/SimoesCTT/riemann-ctt-api",
+}
+
 UPGRADE = {
     "note": "Free demo: Single reservoir, 500 points, horizon 50. "
             "Paid API keys via Stripe (longer series, Ensemble mode, "
             "higher limits) are coming.",
-    "research_licence": "https://payhip.com/b/6zHrs",
+    "research_licence": LINKS["research_licence"],
+    "payhip_store": LINKS["payhip_store"],
+    "own_store": LINKS["own_store"],
+    "github_repo": LINKS["github_repo"],
     "commercial_licence": "quote-first: amexsimoes@gmail.com, "
                           "subject 'Riemann-CTT commercial licence'",
 }
 
-app = FastAPI(title="Riemann-CTT Reservoir demo API", version="0.1.0")
+app = FastAPI(title="Riemann-CTT Reservoir demo API", version="0.2.0")
 _hits = defaultdict(deque)
+
+# --- Traffic logger -------------------------------------------------------
+# In-memory aggregate counters only. Visitor IPs are never stored or
+# logged raw: each IP is HMAC-SHA256 hashed with a random per-process
+# secret and only the digest is kept (for the unique-visitor count), so
+# digests cannot be reversed by dictionary attack and die with the
+# process. Counters reset whenever the service restarts or wakes from
+# sleep (Render free tier has no persistent disk); /stats says so.
+_STARTED_AT = datetime.now(timezone.utc)
+_IP_SECRET = secrets.token_bytes(32)
+_traffic = {
+    "total_requests": 0,
+    "forecast_calls": 0,
+    "errors": 0,
+    "per_endpoint": Counter(),
+    "per_day": Counter(),
+    "unique_ip_hashes": set(),
+    "last_request_at": None,
+}
+
+
+def _client_ip(request: Request) -> str:
+    # Render sits behind a proxy; the first X-Forwarded-For hop is the
+    # visitor. Fall back to the direct peer for local runs.
+    forwarded = request.headers.get("x-forwarded-for", "")
+    if forwarded:
+        return forwarded.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
+
+
+def _ip_hash(ip: str) -> str:
+    return hmac.new(_IP_SECRET, ip.encode(), hashlib.sha256).hexdigest()
+
+
+@app.middleware("http")
+async def traffic_logger(request: Request, call_next):
+    started = time.perf_counter()
+    now = datetime.now(timezone.utc)
+    # Route is not resolved yet at middleware entry; match the known
+    # paths directly (also bounds counter cardinality for junk URLs).
+    endpoint = request.url.path if request.url.path in {
+        "/", "/health", "/stats", "/forecast", "/demo"} else "unmatched"
+    ip_hash = _ip_hash(_client_ip(request))
+    # Count on entry so a /stats response includes its own request;
+    # errors are counted once the status is known.
+    _traffic["total_requests"] += 1
+    _traffic["per_endpoint"][f"{request.method} {endpoint}"] += 1
+    _traffic["per_day"][now.date().isoformat()] += 1
+    _traffic["unique_ip_hashes"].add(ip_hash)
+    _traffic["last_request_at"] = now
+    if request.method == "POST" and endpoint == "/forecast":
+        _traffic["forecast_calls"] += 1
+    response = await call_next(request)
+    if response.status_code >= 400:
+        _traffic["errors"] += 1
+    # One structured line per request on stdout; Render captures logs.
+    print(json.dumps({
+        "ts": now.isoformat(),
+        "method": request.method,
+        "path": request.url.path,
+        "endpoint": endpoint,
+        "status": response.status_code,
+        "duration_ms": round((time.perf_counter() - started) * 1000, 1),
+        "ip_hash": ip_hash[:12],
+    }), flush=True)
+    return response
+
+
+@app.get("/stats")
+def stats():
+    """Public aggregate traffic summary. No IPs, hashed or otherwise."""
+    now = datetime.now(timezone.utc)
+    last = _traffic["last_request_at"]
+    return {
+        "total_requests": _traffic["total_requests"],
+        "forecast_calls": _traffic["forecast_calls"],
+        "errors": _traffic["errors"],
+        "unique_visitors": len(_traffic["unique_ip_hashes"]),
+        "per_endpoint": dict(sorted(_traffic["per_endpoint"].items())),
+        "per_day_utc": dict(sorted(_traffic["per_day"].items())),
+        "last_request_at": last.isoformat() if last else None,
+        "started_at": _STARTED_AT.isoformat(),
+        "uptime_seconds": round((now - _STARTED_AT).total_seconds(), 1),
+        "note": "In-memory counters since this process started; they "
+                "reset on restart/sleep (Render free tier, no disk). "
+                "Visitor IPs are hashed, never stored or shown raw.",
+        "links": LINKS,
+    }
 
 
 def rate_limited(ip: str) -> bool:
@@ -132,8 +235,14 @@ DEMO_PAGE = """<!DOCTYPE html>
 <style>body{font-family:system-ui,sans-serif;max-width:820px;margin:2em auto;
 padding:0 1em;line-height:1.5}textarea{width:100%;height:7em}
 button{padding:.5em 1.2em;margin-right:.5em}canvas{width:100%;border:1px solid #ccc}
-.small{color:#555;font-size:.9em}</style></head><body>
+.small{color:#555;font-size:.9em}nav a{margin-right:1em}</style></head><body>
 <h1>Riemann-CTT Reservoir — free demo</h1>
+<nav>
+<a href="https://payhip.com/b/6zHrs">Research licence</a>
+<a href="https://payhip.com/SimoesCTT">Payhip store</a>
+<a href="https://simoesctt.github.io/store/">SimoesCTT store</a>
+<a href="https://github.com/SimoesCTT/riemann-ctt-api">GitHub repo</a>
+</nav>
 <p>One reservoir whose resonator frequencies follow the distribution of
 Riemann zeta-zero heights, forcing a spectral vorticity field; only a
 ridge readout trains. This is the <b>Single</b> mode of v0.8.1.
@@ -147,7 +256,10 @@ Free demo: up to 500 points, horizon up to 50.</p>
 <pre id="out"></pre>
 <p class="small">Paid API keys via Stripe (longer series, Ensemble mode)
 are coming. Research licence:
-<a href="https://payhip.com/b/6zHrs">payhip.com/b/6zHrs</a>.
+<a href="https://payhip.com/b/6zHrs">payhip.com/b/6zHrs</a> ·
+<a href="https://payhip.com/SimoesCTT">Payhip store</a> ·
+<a href="https://simoesctt.github.io/store/">SimoesCTT store</a> ·
+<a href="https://github.com/SimoesCTT/riemann-ctt-api">GitHub repo</a>.
 Commercial use needs a written licence — see the repository README.
 &copy; 2026 Americo Simoes (SimoesCTT).</p>
 <script>

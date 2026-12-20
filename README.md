@@ -34,6 +34,7 @@ that is what the demo is for.
 |---|---|
 | `GET /` | Demo page: run the sample or paste your own series, chart included |
 | `GET /health` | `{"status": "ok", ...}` |
+| `GET /stats` | Public aggregate traffic counters (see below) |
 | `POST /forecast` | `{"series": [...], "horizon": 24}` → forecast + anomaly scores |
 | `POST /demo` | Built-in sample series (two sines + one injected spike) |
 
@@ -64,6 +65,24 @@ Response (abridged):
 }
 ```
 
+## Traffic logging
+
+Every request is counted in memory (total, per endpoint, per UTC day,
+forecast calls, errors, unique visitors, last request time) and logged
+as one structured JSON line on stdout, which Render captures in its
+log stream. `GET /stats` returns the aggregate counters as JSON.
+
+Visitor IPs are never stored or logged raw: each IP is HMAC-SHA256
+hashed with a random per-process secret and only the digest is kept,
+solely to count unique visitors. `/stats` shows no IPs, hashed or
+otherwise.
+
+Honest limitation: the counters live in process memory and **reset
+whenever the service restarts or wakes from sleep**. The Render free
+tier has no persistent disk, so `/stats` reports traffic since the
+current process started (it includes `started_at` and uptime), not
+all-time traffic.
+
 ## Run it yourself
 
 ```bash
@@ -89,6 +108,13 @@ take about a minute.
   redistribution, AI training/deployment — needs a written licence,
   quote-first: amexsimoes@gmail.com, subject
   "Riemann-CTT commercial licence".
+
+Store links:
+
+- Payhip store: https://payhip.com/SimoesCTT
+- Riemann-CTT research licence: https://payhip.com/b/6zHrs
+- SimoesCTT store: https://simoesctt.github.io/store/
+- This repository: https://github.com/SimoesCTT/riemann-ctt-api
 
 The code in this repository is source-available for evaluation of
 this demo only; see `LICENSE`. It is not open source, and Linux

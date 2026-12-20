@@ -63,6 +63,30 @@ def test_api():
     bad_horizon = client.post("/forecast",
                               json={"series": series, "horizon": 51})
     assert bad_horizon.status_code == 422
+    # Store links on the demo page and in the upgrade note.
+    page = client.get("/").text
+    for url in ("https://payhip.com/SimoesCTT",
+                "https://payhip.com/b/6zHrs",
+                "https://simoesctt.github.io/store/",
+                "https://github.com/SimoesCTT/riemann-ctt-api"):
+        assert page.count(url) >= 2, url  # header + footer
+    upgrade = ok.json()["upgrade"]
+    assert upgrade["payhip_store"] == "https://payhip.com/SimoesCTT"
+    assert upgrade["own_store"] == "https://simoesctt.github.io/store/"
+    assert upgrade["github_repo"].endswith("/riemann-ctt-api")
+    # Traffic logger: aggregate counters, no raw IPs anywhere.
+    stats_resp = client.get("/stats")
+    assert stats_resp.status_code == 200
+    stats = stats_resp.json()
+    print("stats:", stats)
+    assert stats["total_requests"] >= 8
+    assert stats["forecast_calls"] >= 4
+    assert stats["errors"] >= 3
+    assert stats["unique_visitors"] >= 1
+    assert stats["per_endpoint"]["POST /forecast"] >= 4
+    assert stats["last_request_at"]
+    assert "testclient" not in stats_resp.text
+    assert "127.0.0.1" not in stats_resp.text
     print("API checks passed")
 
 
