@@ -1,0 +1,48 @@
+Riemann-CTT Reservoir Demo API — Source-Available Licence 1.0
+
+Copyright (c) 2026 Americo Simoes (SimoesCTT). All rights reserved.
+
+This repository contains a free demo service for the Riemann-CTT
+Reservoir. It mirrors the spirit of the Riemann-CTT Reservoir
+Source-Available Licence 1.0 in the main release.
+
+1. Permitted without written permission
+An individual may, for personal, non-commercial evaluation and
+education: (a) view and download this code; (b) run the demo locally
+or on their own infrastructure for evaluation; (c) call the hosted
+demo API within its published free limits; (d) publish results
+obtained with it, with attribution to "Riemann-CTT Reservoir by
+Americo Simoes (SimoesCTT)".
+
+2. Prohibited without prior written permission
+No person or organisation may, without prior written permission from
+the copyright holder:
+(a) any commercial use, including internal business use, SaaS,
+    embedded products and paid consulting deliverables;
+(b) AI training/deployment based on this code or the reservoir
+    architecture beyond the personal evaluation in section 1;
+(c) redistribution of this code or derivatives, in source or binary
+    form, including as part of a Linux distribution, operating
+    system, package repository (including Fedora, Copr, openSUSE/OBS,
+    Debian, Ubuntu, Arch/AUR), app store, or model hub — Linux
+    distributions are expressly not licensed to package or
+    redistribute this software;
+(d) offering this software, or a service substantially based on it,
+    to third parties, free or paid (the official hosted demo is the
+    copyright holder's own service);
+(e) removing or altering copyright, licence, or attribution notices;
+(f) using the names "Riemann-CTT", "CTT", or "SimoesCTT" to endorse
+    or promote derivative products.
+
+3. Licensing
+Research licence (individual, non-commercial, full source and
+benchmarks): US$49.99 via https://payhip.com/b/6zHrs. Commercial,
+distribution and AI training/deployment licences are available by
+written agreement, quote-first: amexsimoes@gmail.com, subject
+"Riemann-CTT commercial licence". No licence is implied by access to
+this source or by use of the free demo.
+
+4. No warranty
+The software and demo are provided "as is", without warranty of any
+kind. Forecast quality is task-dependent; evaluate on your own data
+before relying on it.
